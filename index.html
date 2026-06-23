@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pixel Arcade — Play Free Browser Games</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="stars" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="logo">
+      <span class="logo-mark">&#9654;</span>
+      <h1>PIXEL ARCADE</h1>
+    </div>
+    <p class="tagline">No downloads. No sign-up. Just press play.</p>
+    <div class="site-stats">
+      <span>6 Games</span>
+      <span class="stat-dot">&middot;</span>
+      <span>Free Forever</span>
+      <span class="stat-dot">&middot;</span>
+      <span>No Ads</span>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="filter-bar">
+      <div class="search-wrap">
+        <span class="search-icon">&#9906;</span>
+        <input class="search-input" id="searchInput" type="search" placeholder="Search games&hellip;" autocomplete="off" />
+      </div>
+      <div class="filter-pills" id="filterPills">
+        <button class="pill active" data-cat="all">All</button>
+        <button class="pill" data-cat="arcade">Arcade</button>
+        <button class="pill" data-cat="puzzle">Puzzle</button>
+        <button class="pill" data-cat="strategy">Strategy</button>
+      </div>
+    </div>
+
+    <section class="games-grid" id="gamesGrid"></section>
+    <p class="no-results" id="noResults" hidden>No games match your search.</p>
+  </main>
+
+  <footer class="site-footer">
+    <p>Built with plain HTML, CSS &amp; JavaScript &nbsp;&middot;&nbsp; Arrow keys / mouse / swipe to play</p>
+  </footer>
+
+  <script src="js/games.js"></script>
+  <script src="js/home.js"></script>
+</body>
+</html>
