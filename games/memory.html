@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Memory Match — Pixel Arcade</title>
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+  <main class="game-page">
+    <div class="game-bar">
+      <a class="back-link" href="../index.html">← Arcade</a>
+      <span class="game-title">🧠 Memory Match</span>
+      <div class="scoreboard">
+        <span>Moves: <b id="moves">0</b></span>
+        <span>Pairs: <b id="pairs">0</b>/8</span>
+      </div>
+    </div>
+
+    <div class="stage">
+      <div class="mem-board" id="board"></div>
+      <div class="banner" id="banner"></div>
+      <button class="btn" id="resetBtn">New Game</button>
+      <p class="hint">Flip two cards. Match all 8 pairs in as few moves as you can.</p>
+    </div>
+  </main>
+
+  <script>
+    const EMOJIS = ["🍎", "🚀", "🐱", "🌟", "🎸", "🍕", "👾", "🌈"];
+    const boardEl = document.getElementById("board");
+    const movesEl = document.getElementById("moves");
+    const pairsEl = document.getElementById("pairs");
+    const banner = document.getElementById("banner");
+
+    let deck, first, second, lock, moves, matched;
+
+    function shuffle(arr) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    function init() {
+      deck = shuffle([...EMOJIS, ...EMOJIS]);
+      first = second = null;
+      lock = false;
+      moves = 0; matched = 0;
+      movesEl.textContent = 0;
+      pairsEl.textContent = 0;
+      banner.textContent = "";
+      banner.className = "banner";
+      render();
+    }
+
+    function render() {
+      boardEl.innerHTML = "";
+      deck.forEach((emoji, i) => {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.dataset.index = i;
+        card.innerHTML =
+          '<div class="card-inner">' +
+            '<div class="card-face card-front">?</div>' +
+            '<div class="card-face card-back">' + emoji + "</div>" +
+          "</div>";
+        card.addEventListener("click", () => flip(card));
+        boardEl.appendChild(card);
+      });
+    }
+
+    function flip(card) {
+      if (lock || card.classList.contains("flipped") || card.classList.contains("matched")) return;
+      card.classList.add("flipped");
+
+      if (!first) { first = card; return; }
+      second = card;
+      moves++;
+      movesEl.textContent = moves;
+
+      const a = deck[first.dataset.index];
+      const b = deck[second.dataset.index];
+
+      if (a === b) {
+        first.classList.add("matched");
+        second.classList.add("matched");
+        matched++;
+        pairsEl.textContent = matched;
+        first = second = null;
+        if (matched === EMOJIS.length) {
+          banner.textContent = "Solved in " + moves + " moves! 🎉";
+          banner.className = "banner win";
+        }
+      } else {
+        lock = true;
+        setTimeout(() => {
+          first.classList.remove("flipped");
+          second.classList.remove("flipped");
+          first = second = null;
+          lock = false;
+        }, 750);
+      }
+    }
+
+    document.getElementById("resetBtn").addEventListener("click", init);
+    init();
+  </script>
+</body>
+</html>

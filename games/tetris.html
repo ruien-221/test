@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tetris &mdash; Pixel Arcade</title>
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+  <main class="game-page">
+    <div class="game-bar">
+      <a class="back-link" href="../index.html">&larr; Arcade</a>
+      <span class="game-title">&#129329; Tetris</span>
+      <div class="scoreboard">
+        <span>Score: <b id="score">0</b></span>
+        <span>Level: <b id="level">1</b></span>
+      </div>
+    </div>
+
+    <div class="stage">
+      <div class="tetris-layout">
+        <canvas id="board" width="200" height="400"></canvas>
+        <div class="side-panel">
+          <div class="side-box">
+            <h4>Next</h4>
+            <canvas id="nextCv" width="80" height="80"></canvas>
+          </div>
+          <div class="side-box">
+            <h4>Lines</h4>
+            <div class="side-val" id="lines">0</div>
+          </div>
+          <div class="side-box">
+            <h4>Best</h4>
+            <div class="side-val" id="best">0</div>
+          </div>
+        </div>
+      </div>
+      <div class="banner" id="banner"></div>
+      <button class="btn" id="startBtn">Start / Restart</button>
+      <p class="hint">
+        &larr; &rarr; move &nbsp;&middot;&nbsp; &uarr; / Z rotate &nbsp;&middot;&nbsp;
+        &darr; soft drop &nbsp;&middot;&nbsp; Space hard drop &nbsp;&middot;&nbsp; P pause
+      </p>
+    </div>
+  </main>
+
+  <script>
+    const COLS = 10, ROWS = 20, CELL = 20;
+
+    const canvas  = document.getElementById("board");
+    const ctx     = canvas.getContext("2d");
+    const nextCv  = document.getElementById("nextCv");
+    const nctx    = nextCv.getContext("2d");
+
+    const scoreEl = document.getElementById("score");
+    const levelEl = document.getElementById("level");
+    const linesEl = document.getElementById("lines");
+    const bestEl  = document.getElementById("best");
+    const banner  = document.getElementById("banner");
+    const startBtn = document.getElementById("startBtn");
+
+    let best = Number(localStorage.getItem("tetris-best") || 0);
+    bestEl.textContent = best;
+
+    /* ── Piece definitions ── */
+    const PIECES = {
+      I: { cells: [[0,1],[1,1],[2,1],[3,1]], color: "#00e5ff" },
+      O: { cells: [[0,0],[1,0],[0,1],[1,1]], color: "#ffb300" },
+      T: { cells: [[1,0],[0,1],[1,1],[2,1]], color: "#b03fff" },
+      S: { cells: [[1,0],[2,0],[0,1],[1,1]], color: "#5dff9a" },
+      Z: { cells: [[0,0],[1,0],[1,1],[2,1]], color: "#ff2e88" },
+      J: { cells: [[0,0],[0,1],[1,1],[2,1]], color: "#4488ff" },
+      L: { cells: [[2,0],[0,1],[1,1],[2,1]], color: "#ff7700" },
+    };
+    const TYPES = Object.keys(PIECES);
+    const LINE_POINTS = [0, 100, 300, 500, 800];
+
+    /* ── State ── */
+    let board, piece, nextPiece, score, lines, level, paused, running, ticker;
+
+    function mkBoard() {
+      return Array.from({ length: ROWS }, function () { return Array(COLS).fill(null); });
+    }
+
+    function randomPiece() {
+      const key = TYPES[Math.floor(Math.random() * TYPES.length)];
+      const def = PIECES[key];
+      return {
+        color: def.color,
+        cells: def.cells.map(function (c) { return [c[0], c[1]]; }),
+        x: Math.floor(COLS / 2) - 2,
+        y: 0,
+      };
+    }
+
+    /* ── Collision ── */
+    function collides(cells, ox, oy) {
+      return cells.some(function (c) {
+        var nx = c[0] + ox, ny = c[1] + oy;
+        return nx < 0 || nx >= COLS || ny >= ROWS || (ny >= 0 && board[ny][nx]);
+      });
+    }
+
+    /* ── Rotation (clockwise) ── */
+    function rotateCW(cells) {
+      var maxY = Math.max.apply(null, cells.map(function (c) { return c[1]; }));
+      return cells.map(function (c) { return [maxY - c[1], c[0]]; });
+    }
+
+    /* ── Lock piece, clear lines ── */
+    function lockPiece() {
+      piece.cells.forEach(function (c) {
+        var ny = c[1] + piece.y, nx = c[0] + piece.x;
+        if (ny >= 0) board[ny][nx] = piece.color;
+      });
+
+      var cleared = 0;
+      for (var r = ROWS - 1; r >= 0; r--) {
+        if (board[r].every(function (v) { return v !== null; })) {
+          board.splice(r, 1);
+          board.unshift(Array(COLS).fill(null));
+          cleared++; r++;
+        }
+      }
+
+      if (cleared > 0) {
+        lines += cleared;
+        score += LINE_POINTS[cleared] * level;
+        level  = Math.floor(lines / 10) + 1;
+        scoreEl.textContent = score;
+        linesEl.textContent = lines;
+        levelEl.textContent = level;
+        if (score > best) {
+          best = score;
+          localStorage.setItem("tetris-best", best);
+          bestEl.textContent = best;
+        }
+      }
+
+      piece = nextPiece;
+      nextPiece = randomPiece();
+
+      if (collides(piece.cells, piece.x, piece.y)) {
+        running = false;
+        clearInterval(ticker);
+        banner.textContent = "Game over — score " + score;
+        banner.className = "banner lose";
+        return;
+      }
+
+      scheduleInterval();
+      draw();
+    }
+
+    /* ── Ghost row ── */
+    function ghostY() {
+      var gy = piece.y;
+      while (!collides(piece.cells, piece.x, gy + 1)) gy++;
+      return gy;
+    }
+
+    /* ── Draw ── */
+    function drawCell(c, x, y, color, alpha) {
+      c.globalAlpha = alpha;
+      c.fillStyle = color;
+      c.beginPath();
+      c.roundRect(x * CELL + 1, y * CELL + 1, CELL - 2, CELL - 2, 3);
+      c.fill();
+      /* inner highlight */
+      c.fillStyle = "rgba(255,255,255,0.22)";
+      c.beginPath();
+      c.roundRect(x * CELL + 2, y * CELL + 2, CELL - 4, 4, 2);
+      c.fill();
+      c.globalAlpha = 1;
+    }
+
+    function draw() {
+      /* background */
+      ctx.fillStyle = "#090920";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      /* subtle grid */
+      ctx.strokeStyle = "rgba(255,255,255,0.03)";
+      ctx.lineWidth = 1;
+      for (var c2 = 0; c2 <= COLS; c2++) {
+        ctx.beginPath(); ctx.moveTo(c2 * CELL, 0); ctx.lineTo(c2 * CELL, canvas.height); ctx.stroke();
+      }
+      for (var r2 = 0; r2 <= ROWS; r2++) {
+        ctx.beginPath(); ctx.moveTo(0, r2 * CELL); ctx.lineTo(canvas.width, r2 * CELL); ctx.stroke();
+      }
+
+      /* placed blocks */
+      for (var r = 0; r < ROWS; r++) {
+        for (var c = 0; c < COLS; c++) {
+          if (board[r][c]) drawCell(ctx, c, r, board[r][c], 1);
+        }
+      }
+
+      if (!piece) return;
+
+      /* ghost */
+      var gy = ghostY();
+      piece.cells.forEach(function (cell) {
+        drawCell(ctx, cell[0] + piece.x, cell[1] + gy, piece.color, 0.18);
+      });
+
+      /* active piece */
+      piece.cells.forEach(function (cell) {
+        drawCell(ctx, cell[0] + piece.x, cell[1] + piece.y, piece.color, 1);
+      });
+    }
+
+    function drawNext() {
+      nctx.fillStyle = "#090920";
+      nctx.fillRect(0, 0, nextCv.width, nextCv.height);
+      if (!nextPiece) return;
+      var S = 15;
+      var offX = Math.floor((nextCv.width  - 4 * S) / 2);
+      var offY = Math.floor((nextCv.height - 4 * S) / 2);
+      nctx.fillStyle = nextPiece.color;
+      nextPiece.cells.forEach(function (c) {
+        nctx.beginPath();
+        nctx.roundRect(offX + c[0] * S + 1, offY + c[1] * S + 1, S - 2, S - 2, 2);
+        nctx.fill();
+      });
+    }
+
+    /* ── Gravity tick ── */
+    function tick() {
+      if (!running || paused) return;
+      if (!collides(piece.cells, piece.x, piece.y + 1)) {
+        piece.y++;
+        draw();
+      } else {
+        lockPiece();
+        drawNext();
+      }
+    }
+
+    function scheduleInterval() {
+      clearInterval(ticker);
+      if (running && !paused) {
+        ticker = setInterval(tick, Math.max(80, 800 - (level - 1) * 72));
+      }
+    }
+
+    /* ── Controls ── */
+    document.addEventListener("keydown", function (e) {
+      if (!running) return;
+
+      if (e.key === "p" || e.key === "P") {
+        paused = !paused;
+        banner.textContent = paused ? "Paused" : "";
+        banner.className = "banner";
+        if (paused) clearInterval(ticker); else scheduleInterval();
+        return;
+      }
+      if (paused) return;
+
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        if (!collides(piece.cells, piece.x - 1, piece.y)) { piece.x--; draw(); }
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        if (!collides(piece.cells, piece.x + 1, piece.y)) { piece.x++; draw(); }
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        tick();
+      } else if (e.key === "ArrowUp" || e.key === "z" || e.key === "Z") {
+        e.preventDefault();
+        tryRotate();
+      } else if (e.key === " ") {
+        e.preventDefault();
+        hardDrop();
+      }
+    });
+
+    function tryRotate() {
+      var rotated = rotateCW(piece.cells);
+      var kicks = [0, -1, 1, -2, 2];
+      for (var i = 0; i < kicks.length; i++) {
+        if (!collides(rotated, piece.x + kicks[i], piece.y)) {
+          piece.cells = rotated;
+          piece.x += kicks[i];
+          draw();
+          return;
+        }
+      }
+    }
+
+    function hardDrop() {
+      while (!collides(piece.cells, piece.x, piece.y + 1)) piece.y++;
+      lockPiece();
+      drawNext();
+    }
+
+    /* ── Touch: swipe left/right, tap = rotate, swipe down = hard drop ── */
+    var touchStart = null;
+    canvas.addEventListener("touchstart", function (e) {
+      touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    }, { passive: true });
+    canvas.addEventListener("touchend", function (e) {
+      if (!touchStart || !running || paused) return;
+      var dx = e.changedTouches[0].clientX - touchStart.x;
+      var dy = e.changedTouches[0].clientY - touchStart.y;
+      touchStart = null;
+      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
+        tryRotate(); return;
+      }
+      if (Math.abs(dy) > Math.abs(dx) && dy > 30) {
+        hardDrop(); return;
+      }
+      if (Math.abs(dx) > Math.abs(dy)) {
+        if (dx > 0 && !collides(piece.cells, piece.x + 1, piece.y)) { piece.x++; draw(); }
+        if (dx < 0 && !collides(piece.cells, piece.x - 1, piece.y)) { piece.x--; draw(); }
+      }
+    });
+
+    /* ── Start ── */
+    function start() {
+      clearInterval(ticker);
+      board = mkBoard();
+      score = 0; lines = 0; level = 1; paused = false; running = true;
+      scoreEl.textContent = 0; linesEl.textContent = 0; levelEl.textContent = 1;
+      banner.textContent = ""; banner.className = "banner";
+      piece = randomPiece();
+      nextPiece = randomPiece();
+      draw(); drawNext();
+      scheduleInterval();
+    }
+
+    startBtn.addEventListener("click", start);
+
+    /* initial visual */
+    board = mkBoard(); draw();
+  </script>
+</body>
+</html>

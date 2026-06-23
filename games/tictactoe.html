@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tic-Tac-Toe — Pixel Arcade</title>
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+  <main class="game-page">
+    <div class="game-bar">
+      <a class="back-link" href="../index.html">← Arcade</a>
+      <span class="game-title">⭕ Tic-Tac-Toe</span>
+      <div class="scoreboard">
+        <span>You: <b id="wins">0</b></span>
+        <span>CPU: <b id="losses">0</b></span>
+        <span>Draw: <b id="draws">0</b></span>
+      </div>
+    </div>
+
+    <div class="stage">
+      <div class="ttt-board" id="board"></div>
+      <div class="banner" id="banner">Your turn — you are <b>X</b></div>
+      <button class="btn" id="resetBtn">New Round</button>
+      <p class="hint">You play X. The computer plays O and won't go easy on you.</p>
+    </div>
+  </main>
+
+  <script>
+    const boardEl = document.getElementById("board");
+    const banner = document.getElementById("banner");
+    const winsEl = document.getElementById("wins");
+    const lossesEl = document.getElementById("losses");
+    const drawsEl = document.getElementById("draws");
+
+    const HUMAN = "X", CPU = "O";
+    const LINES = [
+      [0,1,2],[3,4,5],[6,7,8],
+      [0,3,6],[1,4,7],[2,5,8],
+      [0,4,8],[2,4,6],
+    ];
+    let board, over;
+    let stats = { wins: 0, losses: 0, draws: 0 };
+
+    function init() {
+      board = Array(9).fill("");
+      over = false;
+      banner.innerHTML = "Your turn — you are <b>X</b>";
+      banner.className = "banner";
+      render();
+    }
+
+    function render() {
+      boardEl.innerHTML = "";
+      board.forEach((v, i) => {
+        const b = document.createElement("button");
+        b.className = "cell" + (v === "X" ? " x" : v === "O" ? " o" : "");
+        b.textContent = v;
+        b.disabled = !!v || over;
+        b.addEventListener("click", () => playerMove(i));
+        boardEl.appendChild(b);
+      });
+    }
+
+    function playerMove(i) {
+      if (board[i] || over) return;
+      board[i] = HUMAN;
+      if (check()) return;
+      // CPU responds
+      const move = bestMove();
+      if (move != null) board[move] = CPU;
+      check();
+      render();
+    }
+
+    function winner(bd) {
+      for (const [a, b, c] of LINES) {
+        if (bd[a] && bd[a] === bd[b] && bd[a] === bd[c]) return bd[a];
+      }
+      return bd.every((v) => v) ? "draw" : null;
+    }
+
+    function check() {
+      const w = winner(board);
+      if (!w) return false;
+      over = true;
+      if (w === HUMAN) { stats.wins++; banner.textContent = "You win! 🎉"; banner.className = "banner win"; }
+      else if (w === CPU) { stats.losses++; banner.textContent = "Computer wins 🤖"; banner.className = "banner lose"; }
+      else { stats.draws++; banner.textContent = "It's a draw."; banner.className = "banner"; }
+      winsEl.textContent = stats.wins;
+      lossesEl.textContent = stats.losses;
+      drawsEl.textContent = stats.draws;
+      render();
+      return true;
+    }
+
+    // Minimax for an unbeatable CPU
+    function bestMove() {
+      let bestScore = -Infinity, move = null;
+      for (let i = 0; i < 9; i++) {
+        if (!board[i]) {
+          board[i] = CPU;
+          const score = minimax(board, 0, false);
+          board[i] = "";
+          if (score > bestScore) { bestScore = score; move = i; }
+        }
+      }
+      return move;
+    }
+
+    function minimax(bd, depth, isMax) {
+      const w = winner(bd);
+      if (w === CPU) return 10 - depth;
+      if (w === HUMAN) return depth - 10;
+      if (w === "draw") return 0;
+
+      if (isMax) {
+        let best = -Infinity;
+        for (let i = 0; i < 9; i++) {
+          if (!bd[i]) { bd[i] = CPU; best = Math.max(best, minimax(bd, depth + 1, false)); bd[i] = ""; }
+        }
+        return best;
+      } else {
+        let best = Infinity;
+        for (let i = 0; i < 9; i++) {
+          if (!bd[i]) { bd[i] = HUMAN; best = Math.min(best, minimax(bd, depth + 1, true)); bd[i] = ""; }
+        }
+        return best;
+      }
+    }
+
+    document.getElementById("resetBtn").addEventListener("click", init);
+    init();
+  </script>
+</body>
+</html>
